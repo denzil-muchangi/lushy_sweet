@@ -1,0 +1,45 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Ad images: ads/{userId}/{imageId}
+    match /ads/{userId}/{allPaths=**} {
+      allow read: if true; // Ad images are public
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Posting images: postings/{userId}/{imageId}
+    match /postings/{userId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Escort professional gallery: escorts/{userId}/{allPaths=**}
+    match /escorts/{userId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verification documents: verifications/{userId}/{allPaths=**}
+    match /verifications/{userId}/{allPaths=**} {
+      allow read: if isAuthenticated() && request.auth.uid == userId; // Only user and admin (admin rule could be added)
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Profile images: profiles/{userId}/{imageId}
+    match /profiles/{userId}/{allPaths=**} {
+      allow read: if true; // Profile pictures are public
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Fallback rule
+    match /{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}

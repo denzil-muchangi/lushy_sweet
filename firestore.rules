@@ -1,0 +1,79 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper function for admin
+    function isAdmin() {
+      return request.auth != null &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Allow everything to be read for now to prevent blockages during development
+    match /{allPaths=**} {
+      allow read: if true;
+    }
+
+    // Secure writes for users
+    match /users/{userId} {
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow update: if request.auth != null && (request.auth.uid == userId || isAdmin());
+
+      match /{allSubcollections=**} {
+        allow write: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      }
+    }
+
+    // Secure writes for ads
+    match /ads/{adId} {
+      allow create: if request.auth != null;
+      allow update: if request.auth != null && (
+        (resource.data.userId == request.auth.uid) ||
+        isAdmin() ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewsCount', 'favoritesCount']))
+      );
+      // TEMPORARY: Allow deletion by ANYONE (even unauthenticated) to clear stuck ads
+      // DELETE THIS RULE AND USE THE ONE BELOW ONCE YOU HAVE CLEARED THE ADS
+      allow delete: if true;
+      // allow delete: if request.auth != null && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // Secure writes for reviews
+    match /reviews/{reviewId} {
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null && (resource.data.authorId == request.auth.uid || isAdmin());
+    }
+
+    // Secure writes for chats
+    match /chats/{chatId} {
+      allow read: if request.auth != null && (request.auth.uid in resource.data.participants || isAdmin());
+      allow create: if request.auth != null && request.auth.uid in request.resource.data.participants;
+      allow update: if request.auth != null && (request.auth.uid in resource.data.participants || isAdmin());
+
+      match /messages/{messageId} {
+        allow read: if request.auth != null && (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants || isAdmin());
+        allow create: if request.auth != null && request.auth.uid == request.resource.data.senderId;
+      }
+    }
+
+    // Secure writes for verification requests
+    match /verification_requests/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow update, delete: if isAdmin();
+    }
+
+    // Secure writes for notifications
+    match /notifications/{notificationId} {
+      allow read: if request.auth != null && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // Secure writes for referrals
+    match /referrals/{referralId} {
+      allow read: if request.auth != null && (resource.data.referrerId == request.auth.uid || isAdmin());
+      allow create: if request.auth != null;
+    }
+  }
+}
